@@ -93,6 +93,8 @@ type Model struct {
 
 	status string // transient status line, replaced on the next action
 
+	lastDir string // working directory of the most recently launched agent CLI
+
 	width, height int
 }
 
@@ -206,6 +208,7 @@ func (m Model) Init() tea.Cmd { return nil }
 // the agent CLI it launched (see beginResume).
 type resumeFinishedMsg struct {
 	sessionTitle string
+	missingDir   string // the session's recorded directory, if it no longer exists
 	err          error
 }
 
@@ -230,6 +233,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = errorStyle.Render("Resume of " + msg.sessionTitle + " exited with an error: " + msg.err.Error())
 		} else {
 			m.status = "Welcome back — resumed " + msg.sessionTitle + "."
+		}
+		if msg.missingDir != "" {
+			m.status += " " + errorStyle.Render("Its original directory "+msg.missingDir+" no longer exists, so it ran in "+m.lastDir+".")
 		}
 		if m.active != nil {
 			m.loadSessions(m.active) // pick up whatever changed while it ran
@@ -874,8 +880,12 @@ func (m *Model) beginResume() tea.Cmd {
 		return nil
 	}
 	title := si.sess.Title
-	return tea.ExecProcess(cmd, func(err error) tea.Msg {
-		return resumeFinishedMsg{sessionTitle: title, err: err}
+	missing := ""
+	if dir == "" && si.sess.Project != "" {
+		missing = si.sess.Project
+	}
+	return tea.Exec(&dirAwareCmd{cmd: cmd}, func(err error) tea.Msg {
+		return resumeFinishedMsg{sessionTitle: title, missingDir: missing, err: err}
 	})
 }
 
@@ -926,7 +936,7 @@ func (m *Model) submitNewSession() tea.Cmd {
 		return nil
 	}
 	m.state = m.returnTo
-	return tea.ExecProcess(cmd, func(err error) tea.Msg {
+	return tea.Exec(&dirAwareCmd{cmd: cmd}, func(err error) tea.Msg {
 		return newSessionFinishedMsg{err: err}
 	})
 }
@@ -943,6 +953,9 @@ func (m *Model) buildAgentCmd(argv []string, dir string) (*exec.Cmd, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	if dir != "" {
 		cmd.Dir = dir
+		m.lastDir = dir
+	} else if wd, err := os.Getwd(); err == nil {
+		m.lastDir = wd
 	}
 	if eh, ok := m.active.(session.EnvHomeProvider); ok {
 		name, value := eh.HomeEnv()

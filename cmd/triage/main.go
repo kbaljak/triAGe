@@ -4,6 +4,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 
@@ -12,9 +13,25 @@ import (
 )
 
 func main() {
+	cwdFile := flag.String("cwd-file", "", "on exit, write the working directory of the last resumed or started session to this file")
+	flag.Parse()
+
 	p := tea.NewProgram(ui.New(), tea.WithAltScreen())
-	if _, err := p.Run(); err != nil {
+	final, err := p.Run()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "triage: "+err.Error())
 		os.Exit(1)
+	}
+
+	if *cwdFile != "" {
+		dir := ""
+		if m, ok := final.(ui.Model); ok {
+			dir = m.LastDir()
+		}
+		// Always write, even empty, so a reused file never yields a stale directory.
+		if err := os.WriteFile(*cwdFile, []byte(dir), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, "triage: "+err.Error())
+			os.Exit(1)
+		}
 	}
 }
