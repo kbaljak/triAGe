@@ -168,6 +168,33 @@ back to that first message when nothing better exists yet. The `n` prompt
 itself is labeled accordingly: "optional first message" instead of
 "optional session name" for these three.
 
+## Working directory
+
+Resumed sessions run in the directory they were originally started from.
+While the agent runs, triAGe reports that directory to the terminal (OSC 7
+for the working directory, OSC 0 for the tab title), and sets both back to
+triAGe's own directory when the agent exits.
+
+A program can't change its parent shell's directory, so to land in the last
+session's directory after quitting triAGe, run it through a shell function
+that uses `--cwd-file`:
+
+```sh
+# ~/.bashrc or ~/.zshrc
+triage() {
+  local f d
+  f=$(mktemp) || return
+  command triage --cwd-file="$f" "$@"
+  d=$(cat -- "$f")
+  rm -f -- "$f"
+  [ -n "$d" ] && [ -d "$d" ] && [ "$d" != "$PWD" ] && cd -- "$d"
+}
+```
+
+| Flag | Description |
+|---|---|
+| `--cwd-file <path>` | On exit, write the working directory of the last resumed or started session to `<path>` (empty if none) |
+
 ## Supported agents
 
 Claude Code, Antigravity, and Codex are verified against real session data.
